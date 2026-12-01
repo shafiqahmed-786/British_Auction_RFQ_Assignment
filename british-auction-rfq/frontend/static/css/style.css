@@ -1,0 +1,12 @@
+:root { --navy: #0f2a5c; }
+body { background: #f4f6fa; color: #1c2733; font-family: "Segoe UI", system-ui, -apple-system, sans-serif; }
+.navbar { background: var(--navy); }
+.btn-primary { background: var(--navy); border-color: var(--navy); }
+.btn-primary:hover { background: #0b2148; border-color: #0b2148; }
+.btn-outline-primary { color: var(--navy); border-color: var(--navy); }
+.btn-outline-primary:hover { background: var(--navy); color: #fff; }
+.card { border: 1px solid #e2e8f0; box-shadow: 0 1px 3px rgba(15,42,92,.06); border-radius: 10px; }
+.card-header { background: #fff; border-bottom: 1px solid #e2e8f0; }
+.stat-card { border-left: 4px solid var(--navy); }
+.table thead th { font-size: .85rem; text-transform: uppercase; letter-spacing: .03em; color: #5b6b7c; }
+a { color: var(--navy); }

@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Create RFQ — British Auction RFQ{% endblock %}
+{% block content %}
+<h1 class="h3 mb-1">Create RFQ</h1>
+<p class="text-muted mb-4">Create a Request for Quotation with British Auction bidding enabled.</p>
+<div id="alertBox"></div>
+<form id="rfqForm" class="card"><div class="card-body">
+  <div class="row g-3">
+    <div class="col-md-6"><label class="form-label">RFQ Name *</label><input name="name" class="form-control" required placeholder="e.g. Mumbai → Delhi FTL — Electronics"></div>
+    <div class="col-md-6"><label class="form-label">RFQ Reference ID *</label><input name="reference_id" class="form-control" required placeholder="e.g. RFQ-2026-010"></div>
+    <div class="col-md-4"><label class="form-label">Bid Start (UTC) *</label><input type="datetime-local" name="bid_start" class="form-control" required></div>
+    <div class="col-md-4"><label class="form-label">Bid Close (UTC) *</label><input type="datetime-local" name="bid_close" class="form-control" required></div>
+    <div class="col-md-4"><label class="form-label">Forced Bid Close (UTC) *</label><input type="datetime-local" name="forced_close" class="form-control" required><div class="form-text">Absolute deadline — no extension may pass this time.</div></div>
+    <div class="col-md-4"><label class="form-label">Pickup / Service Date *</label><input type="date" name="pickup_date" class="form-control" required></div>
+    <div class="col-md-8 d-flex align-items-end"><div class="form-check form-switch mb-2"><input class="form-check-input" type="checkbox" name="british_auction_enabled" id="baEnabled" checked><label class="form-check-label" for="baEnabled">British Auction enabled</label></div></div>
+    <div class="col-md-4"><label class="form-label">Trigger Window X (minutes) *</label><input type="number" name="trigger_window_minutes" class="form-control" value="10" min="1" required></div>
+    <div class="col-md-4"><label class="form-label">Extension Duration Y (minutes) *</label><input type="number" name="extension_duration_minutes" class="form-control" value="5" min="1" required></div>
+    <div class="col-md-4"><label class="form-label">Extension Trigger Type *</label>
+      <select name="trigger_type" class="form-select">
+        <option value="BID_RECEIVED">BID_RECEIVED — any bid in the last X minutes</option>
+        <option value="ANY_RANK_CHANGE">ANY_RANK_CHANGE — any ranking change in the last X minutes</option>
+        <option value="L1_RANK_CHANGE">L1_RANK_CHANGE — only if the L1 supplier changes</option>
+      </select></div>
+  </div>
+  <div class="d-flex gap-2 mt-4">
+    <button class="btn btn-primary" type="submit"><i class="bi bi-check-lg me-1"></i>Create RFQ</button>
+    <button class="btn btn-outline-secondary" type="button" id="fillDemo">Fill demo times (closes in 12 min)</button>
+    <a class="btn btn-link" href="/">Cancel</a>
+  </div>
+  <p class="text-muted small mt-3 mb-0">Validation: forced close must be later than bid close; X and Y must be at least 1 minute. All times are UTC.</p>
+</div></form>
+{% endblock %}
+{% block scripts %}
+<script>
+function localInput(d){ const p=n=>String(n).padStart(2,'0'); return `${d.getUTCFullYear()}-${p(d.getUTCMonth()+1)}-${p(d.getUTCDate())}T${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`; }
+document.getElementById('fillDemo').addEventListener('click', ()=>{
+  const now = new Date();
+  const f = document.getElementById('rfqForm');
+  f.name.value = 'Demo Lane — British Auction Test';
+  f.reference_id.value = 'RFQ-DEMO-' + Math.floor(Math.random()*900+100);
+  f.bid_start.value = localInput(new Date(now.getTime()-60000));
+  f.bid_close.value = localInput(new Date(now.getTime()+12*60000));
+  f.forced_close.value = localInput(new Date(now.getTime()+42*60000));
+  f.pickup_date.value = new Date(now.getTime()+7*86400000).toISOString().slice(0,10);
+});
+document.getElementById('rfqForm').addEventListener('submit', async e=>{
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  const payload = Object.fromEntries(fd.entries());
+  payload.british_auction_enabled = fd.get('british_auction_enabled')==='on';
+  payload.trigger_window_minutes = parseInt(payload.trigger_window_minutes,10);
+  payload.extension_duration_minutes = parseInt(payload.extension_duration_minutes,10);
+  const res = await fetch('/api/rfqs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  const data = await res.json();
+  const box = document.getElementById('alertBox');
+  if(!res.ok){ box.innerHTML = `<div class="alert alert-danger">${esc(data.error||'Could not create RFQ.')}</div>`; return; }
+  window.location.href = '/rfqs/'+data.id;
+});
+</script>
+{% endblock %}

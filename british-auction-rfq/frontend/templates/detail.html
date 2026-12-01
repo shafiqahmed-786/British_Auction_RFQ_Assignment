@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}Auction Details — British Auction RFQ{% endblock %}
+{% block content %}
+<div id="alertBox"></div>
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+  <div><a href="/" class="text-decoration-none small">← Back to Dashboard</a>
+    <h1 class="h3 mb-0" id="rfqName">Loading…</h1>
+    <p class="text-muted mb-0"><span id="rfqRef"></span> · <span id="statusBadge"></span></p></div>
+  <a class="btn btn-primary" id="bidBtn" href="/rfqs/{{ rfq_id }}/bid"><i class="bi bi-currency-rupee me-1"></i>Submit a Bid</a>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-md-3"><div class="card stat-card"><div class="card-body"><div class="text-muted small">Countdown to close</div><div class="h4 mb-0" id="countdown">—</div></div></div></div>
+  <div class="col-md-3"><div class="card stat-card"><div class="card-body"><div class="text-muted small">Current Lowest Bid</div><div class="h4 mb-0" id="lowestBid">—</div></div></div></div>
+  <div class="col-md-3"><div class="card stat-card"><div class="card-body"><div class="text-muted small">Suppliers / Bids</div><div class="h4 mb-0" id="counts">—</div></div></div></div>
+  <div class="col-md-3"><div class="card stat-card"><div class="card-body"><div class="text-muted small">Server Time (UTC)</div><div class="h4 mb-0" id="serverTime">—</div></div></div></div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-md-6"><div class="card h-100"><div class="card-header fw-semibold">Auction Overview</div><div class="card-body"><dl class="row mb-0" id="overview"></dl></div></div></div>
+  <div class="col-md-6"><div class="card h-100"><div class="card-header fw-semibold">Auction Configuration</div><div class="card-body"><dl class="row mb-0" id="config"></dl></div></div></div>
+</div>
+
+<div class="card mb-3"><div class="card-header fw-semibold">Supplier Rankings <span class="text-muted fw-normal small">— lowest best bid is L1</span></div>
+  <div class="table-responsive"><table class="table table-hover mb-0"><thead class="table-light"><tr><th>Rank</th><th>Supplier</th><th>Best Bid</th><th>Freight</th><th>Origin</th><th>Destination</th><th>Transit</th><th>Validity</th><th>Last Bid (UTC)</th></tr></thead><tbody id="rankingRows"><tr><td colspan="9" class="text-muted">No bids yet.</td></tr></tbody></table></div></div>
+
+<div class="card mb-3"><div class="card-header fw-semibold">Bid History <span class="text-muted fw-normal small">— every submitted bid, newest first</span></div>
+  <div class="table-responsive"><table class="table table-hover mb-0"><thead class="table-light"><tr><th>Supplier</th><th>Total Bid</th><th>Breakdown</th><th>Transit</th><th>Validity</th><th>Submitted (UTC)</th></tr></thead><tbody id="bidRows"><tr><td colspan="6" class="text-muted">No bids yet.</td></tr></tbody></table></div></div>
+
+<div class="card"><div class="card-header fw-semibold">Activity Timeline</div><ul class="list-group list-group-flush" id="timeline"><li class="list-group-item text-muted">No activity yet.</li></ul></div>
+{% endblock %}
+{% block scripts %}
+<script>
+const RFQ_ID = {{ rfq_id }};
+const badge = s => ({UPCOMING:'bg-secondary',ACTIVE:'bg-success',CLOSED:'bg-dark',FORCE_CLOSED:'bg-danger'}[s]||'bg-secondary');
+let closeTime = null;
+async function loadDetails(){
+  const res = await fetch('/api/rfqs/'+RFQ_ID+'/details');
+  if(!res.ok){ document.getElementById('alertBox').innerHTML = '<div class="alert alert-danger">Auction not found.</div>'; return; }
+  const d = await res.json();
+  closeTime = new Date(d.bid_close+'Z');
+  document.getElementById('rfqName').textContent = d.name;
+  document.getElementById('rfqRef').textContent = d.reference_id;
+  document.getElementById('statusBadge').innerHTML = `<span class="badge ${badge(d.status)}">${d.status.replace('_',' ')}</span>`;
+  document.getElementById('lowestBid').textContent = d.lowest_bid!=null ? '₹'+Number(d.lowest_bid).toLocaleString('en-IN',{minimumFractionDigits:2}) : 'No bids yet';
+  document.getElementById('counts').textContent = d.supplier_count + ' / ' + d.bid_count;
+  document.getElementById('bidBtn').style.display = d.status==='ACTIVE' ? '' : 'none';
+  const row = (k,v)=>`<dt class="col-sm-5">${k}</dt><dd class="col-sm-7">${v}</dd>`;
+  document.getElementById('overview').innerHTML =
+    row('Auction Start', fmtDT(d.bid_start)) + row('Current Closing Time', fmtDT(d.bid_close)) +
+    row('Original Closing Time', fmtDT(d.original_bid_close)) + row('Forced Closing Time', fmtDT(d.forced_close)) +
+    row('Pickup / Service Date', d.pickup_date) + row('Status', d.status.replace('_',' '));
+  document.getElementById('config').innerHTML =
+    row('British Auction', d.british_auction_enabled ? 'Enabled' : 'Disabled') +
+    row('Trigger Window (X)', d.trigger_window_minutes + ' minutes') +
+    row('Extension Duration (Y)', d.extension_duration_minutes + ' minutes') +
+    row('Extension Trigger', d.trigger_type) +
+    row('Extensions so far', d.extensions.length);
+  document.getElementById('rankingRows').innerHTML = d.rankings.length ? d.rankings.map(r=>`<tr class="${r.rank===1?'table-success':''}">
+    <td><span class="badge ${r.rank===1?'bg-success':'bg-secondary'}">${r.rank_label}</span></td>
+    <td class="fw-semibold">${esc(r.supplier_name)}</td><td>₹${Number(r.best_bid).toLocaleString('en-IN',{minimumFractionDigits:2})}</td>
+    <td>₹${Number(r.freight_charges).toLocaleString('en-IN')}</td><td>₹${Number(r.origin_charges).toLocaleString('en-IN')}</td><td>₹${Number(r.destination_charges).toLocaleString('en-IN')}</td>
+    <td>${esc(r.transit_time||'—')}</td><td>${esc(r.validity||'—')}</td><td>${fmtDT(r.last_bid_time)}</td></tr>`).join('') : '<tr><td colspan="9" class="text-muted">No bids yet.</td></tr>';
+  document.getElementById('bidRows').innerHTML = d.bids.length ? d.bids.map(b=>`<tr>
+    <td>${esc(b.supplier_name)}</td><td class="fw-semibold">₹${Number(b.total_bid).toLocaleString('en-IN',{minimumFractionDigits:2})}</td>
+    <td class="small">Freight ₹${Number(b.freight_charges).toLocaleString('en-IN')} + Origin ₹${Number(b.origin_charges).toLocaleString('en-IN')} + Dest. ₹${Number(b.destination_charges).toLocaleString('en-IN')}</td>
+    <td>${esc(b.transit_time||'—')}</td><td>${esc(b.validity||'—')}</td><td>${fmtDT(b.created_at)}</td></tr>`).join('') : '<tr><td colspan="6" class="text-muted">No bids yet.</td></tr>';
+  const icon = t => ({RFQ_CREATED:'bi-plus-circle',AUCTION_STARTED:'bi-play-circle',BID_SUBMITTED:'bi-currency-rupee',RANK_CHANGE:'bi-arrow-down-up',L1_CHANGE:'bi-trophy',AUCTION_EXTENDED:'bi-clock-history',AUCTION_CLOSED:'bi-lock',AUCTION_FORCE_CLOSED:'bi-exclamation-octagon'}[t]||'bi-dot');
+  document.getElementById('timeline').innerHTML = d.activity.length ? d.activity.map(a=>`<li class="list-group-item"><i class="bi ${icon(a.event_type)} me-2"></i><strong>${a.event_type.replace(/_/g,' ')}</strong> — ${esc(a.message)}<br><span class="text-muted small">${fmtDT(a.created_at)}</span></li>`).join('') : '<li class="list-group-item text-muted">No activity yet.</li>';
+  tick();
+}
+function tick(){
+  if(!closeTime) return;
+  const now = Date.now();
+  const diff = closeTime.getTime() - now;
+  document.getElementById('serverTime').textContent = new Date(now).toISOString().slice(11,19);
+  if(diff<=0){ document.getElementById('countdown').textContent = 'Closed'; return; }
+  const h=Math.floor(diff/3600000), m=Math.floor(diff%3600000/60000), s=Math.floor(diff%60000/1000);
+  document.getElementById('countdown').textContent = `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+}
+loadDetails();
+setInterval(loadDetails, 10000);
+setInterval(tick, 1000);
+</script>
+{% endblock %}

@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — British Auction RFQ{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+  <div>
+    <h1 class="h3 mb-1">British Auctions</h1>
+    <p class="text-muted mb-0">Live RFQ auctions with automatic British Auction extensions.</p>
+  </div>
+  <div class="d-flex gap-2">
+    <button class="btn btn-outline-secondary" id="refreshBtn"><i class="bi bi-arrow-clockwise me-1"></i>Refresh</button>
+    <a class="btn btn-primary" href="/rfqs/new"><i class="bi bi-plus-lg me-1"></i>Create RFQ</a>
+  </div>
+</div>
+
+<div class="row g-3 mb-4" id="summaryCards"></div>
+
+<div class="card mb-3">
+  <div class="card-body d-flex flex-wrap gap-2">
+    <div class="input-group" style="max-width:340px">
+      <span class="input-group-text"><i class="bi bi-search"></i></span>
+      <input id="searchBox" class="form-control" placeholder="Search name or reference ID…">
+    </div>
+    <select id="statusFilter" class="form-select" style="max-width:200px">
+      <option value="">All statuses</option>
+      <option>UPCOMING</option><option>ACTIVE</option><option>CLOSED</option><option>FORCE_CLOSED</option>
+    </select>
+  </div>
+</div>
+
+<div id="loading" class="text-center text-muted py-5"><div class="spinner-border" role="status"></div><p class="mt-2">Loading auctions…</p></div>
+<div id="emptyState" class="alert alert-info d-none">No auctions match your search. <a href="/rfqs/new">Create the first RFQ</a>.</div>
+<div class="table-responsive card">
+  <table class="table table-hover align-middle mb-0 d-none" id="rfqTable">
+    <thead class="table-light"><tr>
+      <th>RFQ</th><th>Lowest Bid</th><th>Current Close (UTC)</th><th>Forced Close (UTC)</th><th>Status</th><th></th>
+    </tr></thead>
+    <tbody id="rfqRows"></tbody>
+  </table>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+let allRfqs = [];
+const badge = s => ({UPCOMING:'bg-secondary',ACTIVE:'bg-success',CLOSED:'bg-dark',FORCE_CLOSED:'bg-danger'}[s]||'bg-secondary');
+async function loadRfqs(){
+  const res = await fetch('/api/rfqs'); allRfqs = await res.json();
+  render();
+}
+function render(){
+  const q = document.getElementById('searchBox').value.trim().toLowerCase();
+  const st = document.getElementById('statusFilter').value;
+  const rows = allRfqs.filter(r => (!q || r.name.toLowerCase().includes(q) || r.reference_id.toLowerCase().includes(q)) && (!st || r.status===st));
+  document.getElementById('loading').classList.add('d-none');
+  document.getElementById('emptyState').classList.toggle('d-none', rows.length>0);
+  const tbl = document.getElementById('rfqTable'); tbl.classList.toggle('d-none', rows.length===0);
+  document.getElementById('rfqRows').innerHTML = rows.map(r => `<tr>
+    <td><a href="/rfqs/${r.id}" class="fw-semibold text-decoration-none">${esc(r.name)}</a><br><span class="text-muted small">${esc(r.reference_id)}</span> <span class="badge bg-light text-dark border">${esc(r.trigger_type)}</span></td>
+    <td>${r.lowest_bid!=null ? '₹'+Number(r.lowest_bid).toLocaleString('en-IN',{minimumFractionDigits:2}) : '<span class="text-muted">No bids yet</span>'}</td>
+    <td>${fmtDT(r.bid_close)}</td><td>${fmtDT(r.forced_close)}</td>
+    <td><span class="badge ${badge(r.status)}">${r.status.replace('_',' ')}</span></td>
+    <td class="text-end"><a class="btn btn-sm btn-outline-primary" href="/rfqs/${r.id}">View Details</a></td></tr>`).join('');
+  const counts = s => allRfqs.filter(r=>r.status===s).length;
+  document.getElementById('summaryCards').innerHTML = ['ACTIVE','UPCOMING','CLOSED','FORCE_CLOSED'].map(s =>
+    `<div class="col-6 col-md-3"><div class="card stat-card"><div class="card-body"><div class="text-muted small">${s.replace('_',' ')}</div><div class="h3 mb-0">${counts(s)}</div></div></div></div>`).join('');
+}
+document.getElementById('searchBox').addEventListener('input', render);
+document.getElementById('statusFilter').addEventListener('change', render);
+document.getElementById('refreshBtn').addEventListener('click', loadRfqs);
+loadRfqs();
+</script>
+{% endblock %}
